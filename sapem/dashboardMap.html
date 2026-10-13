@@ -1671,7 +1671,7 @@ function sensorRowHTML(sensor, latest, low, hubId) {
   // card's border) instead of eating into the name column's width.
   const handle = hubId ? `
     <span class="row-grab-handle" title="Drag to reorder" data-sensor-id="${sensor.id}"
-      style="position:absolute;left:-22px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;cursor:grab;touch-action:none;color:#64748b;-webkit-user-select:none;user-select:none;">
+      style="position:absolute;left:-24px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:24px;height:44px;cursor:grab;touch-action:none;-webkit-touch-callout:none;color:#64748b;-webkit-user-select:none;user-select:none;">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="pointer-events:none;">
         <circle cx="8" cy="6" r="2"/><circle cx="16" cy="6" r="2"/>
         <circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/>
@@ -1716,6 +1716,51 @@ function openSpotlight(sensorId) {
 // handle inconsistently) -- persists per-hub via hub_sensors.sort_order.
 // One listener set per table, attached once and reused across re-renders.
 let rowDragCtx = null
+// Bumped every time a drag starts/ends. populateHub() uses it to detect that a
+// drag happened while it was awaiting the network, so it never repaints the
+// table with stale (pre-drag) order underneath the user's finger.
+let rowDragSeq = 0
+
+// Always resets the dragged row's temporary styles and drops all window-level
+// listeners -- the ONE cleanup path for drop, cancel, blur, and recovery.
+function endRowDrag(persist) {
+  const ctx = rowDragCtx
+  if (!ctx) return
+  rowDragCtx = null
+  rowDragSeq++
+  window.removeEventListener("pointermove", ctx.onMove)
+  window.removeEventListener("pointerup", ctx.onUp)
+  window.removeEventListener("pointercancel", ctx.onCancel)
+  window.removeEventListener("blur", ctx.onCancel)
+  document.removeEventListener("visibilitychange", ctx.onCancel)
+  const tr = ctx.tr
+  tr.style.position = ""; tr.style.zIndex = ""; tr.style.background = ""
+  tr.style.boxShadow = ""; tr.style.transform = ""; tr.style.willChange = ""
+  tr.classList.remove("row-dragging")
+  if (persist) saveRowOrder(ctx.tableEl, ctx.hubId)
+}
+
+async function saveRowOrder(tableEl, hubId) {
+  // Give every row in this hub's table a fresh, evenly-spaced sort_order
+  // matching its current (post-drag) DOM position, and persist it.
+  const list = hubSensorsCache[hubId] || []
+  const rowsNow = Array.from(tableEl.querySelectorAll("tr[id^='row-']"))
+  const updates = []
+  rowsNow.forEach((r, i) => {
+    const sid = r.id.slice(4)
+    const sensor = list.find(s => s.id === sid)
+    const newOrder = (i + 1) * 1000
+    if (sensor && sensor._hsSortOrder !== newOrder) {
+      sensor._hsSortOrder = newOrder
+      if (typeof updateHubSensorSortOrder === "function") updates.push(updateHubSensorSortOrder(hubId, sid, newOrder))
+    }
+  })
+  try { if (updates.length) await Promise.all(updates) }
+  catch (err) { console.warn("saving sensor order failed:", err) }
+  // Catch up on any refresh that was skipped while the drag was active.
+  const hub = allHubs.find(h => h.id === hubId)
+  if (hub && !rowDragCtx) populateHub(hub, new Set())
+}
 
 function initRowDrag(tableEl, hubId) {
   if (tableEl._dragInit) return
@@ -1723,79 +1768,71 @@ function initRowDrag(tableEl, hubId) {
 
   tableEl.addEventListener("pointerdown", e => {
     const handle = e.target.closest(".row-grab-handle")
-    if (!handle || rowDragCtx) return
+    if (!handle) return
+    // Recover from a stuck drag (e.g. an up/cancel event that never arrived)
+    // instead of silently ignoring every future drag attempt.
+    if (rowDragCtx) endRowDrag(false)
     const tr = handle.closest("tr")
     if (!tr || !tr.id || !tr.id.startsWith("row-")) return
     e.preventDefault()
-    try { handle.setPointerCapture(e.pointerId) } catch(err) {}
-    rowDragCtx = {
+
+    const ctx = {
       tableEl, hubId, tr, pointerId: e.pointerId,
-      startClientY: e.clientY, rowHeight: tr.getBoundingClientRect().height
+      startClientY: e.clientY
     }
+    // These listeners live on `window`, NOT on the table or the handle: the
+    // handle sits outside the table (in the card gutter), and the row's
+    // DOM can be touched mid-drag, so element-bound listeners/pointer
+    // capture can silently stop receiving the release -- which is exactly
+    // what left rows stuck highlighted and offset.
+    ctx.onMove = ev => {
+      if (ev.pointerId !== ctx.pointerId) return
+      ev.preventDefault()
+      const dy = ev.clientY - ctx.startClientY
+      tr.style.transform = `translateY(${dy}px)`
+
+      // Swap with a neighbour once the dragged row's center passes the
+      // neighbour's center. IMPORTANT: the dragged <tr> itself is never
+      // moved in the DOM (re-inserting it would detach the element that owns
+      // the touch and iOS would stop delivering events). We move the
+      // NEIGHBOUR to the other side of it instead -- same resulting order.
+      const mid = () => tr.offsetTop + (ev.clientY - ctx.startClientY) + tr.offsetHeight / 2
+      const next = tr.nextElementSibling
+      if (next && next.id && next.id.startsWith("row-") &&
+          mid() > next.offsetTop + next.offsetHeight / 2) {
+        const h = next.offsetHeight
+        tableEl.insertBefore(next, tr)
+        ctx.startClientY += h
+        tr.style.transform = `translateY(${ev.clientY - ctx.startClientY}px)`
+        return
+      }
+      const prev = tr.previousElementSibling
+      if (prev && prev.id && prev.id.startsWith("row-") &&
+          mid() < prev.offsetTop + prev.offsetHeight / 2) {
+        const h = prev.offsetHeight
+        tableEl.insertBefore(prev, tr.nextSibling)
+        ctx.startClientY -= h
+        tr.style.transform = `translateY(${ev.clientY - ctx.startClientY}px)`
+      }
+    }
+    ctx.onUp = ev => { if (ev.pointerId === ctx.pointerId) endRowDrag(true) }
+    ctx.onCancel = () => endRowDrag(true)
+
+    rowDragCtx = ctx
+    rowDragSeq++
+    window.addEventListener("pointermove", ctx.onMove, { passive: false })
+    window.addEventListener("pointerup", ctx.onUp)
+    window.addEventListener("pointercancel", ctx.onCancel)
+    window.addEventListener("blur", ctx.onCancel)
+    document.addEventListener("visibilitychange", ctx.onCancel)
+
+    tr.classList.add("row-dragging")
     tr.style.position = "relative"
     tr.style.zIndex = "30"
     tr.style.background = "#1e293b"
     tr.style.boxShadow = "0 6px 18px rgba(0,0,0,0.55)"
     tr.style.willChange = "transform"
   })
-
-  tableEl.addEventListener("pointermove", e => {
-    const ctx = rowDragCtx
-    if (!ctx || ctx.pointerId !== e.pointerId || ctx.tableEl !== tableEl) return
-    e.preventDefault()
-    let dy = e.clientY - ctx.startClientY
-    ctx.tr.style.transform = `translateY(${dy}px)`
-
-    // Swap with whichever sibling row the dragged row has now been pulled
-    // past the midpoint of -- this is the classic "reorderable list" trick:
-    // move the DOM node immediately, then shift the drag's reference point
-    // by one row-height so the visual motion stays continuous (no jump).
-    const next = ctx.tr.nextElementSibling
-    if (next && next.id && next.id.startsWith("row-")) {
-      const dragMid = ctx.tr.offsetTop + dy + ctx.rowHeight/2
-      if (dragMid > next.offsetTop + next.offsetHeight/2) {
-        ctx.tableEl.insertBefore(next, ctx.tr)
-        ctx.startClientY += ctx.rowHeight
-        ctx.tr.style.transform = `translateY(${e.clientY - ctx.startClientY}px)`
-      }
-    }
-    const prev = ctx.tr.previousElementSibling
-    if (prev && prev.id && prev.id.startsWith("row-")) {
-      const dragMid2 = ctx.tr.offsetTop + (e.clientY - ctx.startClientY) + ctx.rowHeight/2
-      if (dragMid2 < prev.offsetTop + prev.offsetHeight/2) {
-        ctx.tableEl.insertBefore(ctx.tr, prev)
-        ctx.startClientY -= ctx.rowHeight
-        ctx.tr.style.transform = `translateY(${e.clientY - ctx.startClientY}px)`
-      }
-    }
-  })
-
-  const finishDrag = async e => {
-    const ctx = rowDragCtx
-    if (!ctx || ctx.pointerId !== e.pointerId || ctx.tableEl !== tableEl) return
-    const { tr, hubId } = ctx
-    tr.style.position = ""; tr.style.zIndex = ""; tr.style.background = ""
-    tr.style.boxShadow = ""; tr.style.transform = ""; tr.style.willChange = ""
-    rowDragCtx = null
-
-    // Give every row in this hub's table a fresh, evenly-spaced sort_order
-    // matching its current (post-drag) DOM position, and persist it.
-    const list = hubSensorsCache[hubId] || []
-    const rowsNow = Array.from(tableEl.querySelectorAll("tr[id^='row-']"))
-    const updates = []
-    rowsNow.forEach((r, i) => {
-      const sid = r.id.slice(4)
-      const sensor = list.find(s => s.id === sid)
-      const newOrder = (i + 1) * 1000
-      if (sensor && sensor._hsSortOrder !== newOrder) {
-        sensor._hsSortOrder = newOrder
-        if (typeof updateHubSensorSortOrder === "function") updates.push(updateHubSensorSortOrder(hubId, sid, newOrder))
-      }
-    })
-    if (updates.length) await Promise.all(updates)
-  }
-  tableEl.addEventListener("pointerup", finishDrag)
-  tableEl.addEventListener("pointercancel", finishDrag)
 }
 
 // changedSensorIds (optional Set<string>): when provided, only these
@@ -1809,10 +1846,15 @@ function initRowDrag(tableEl, hubId) {
 // since a single new reading previously triggered a full re-fetch of every
 // sensor on that hub for no reason.
 async function populateHub(hub, changedSensorIds) {
+  const dragSeqAtStart = rowDragSeq
   const sensors = await loadSensorsForHub(hub.id)
   const tableEl = document.getElementById(`table-${hub.id}`)
   if (!tableEl) return
   initRowDrag(tableEl, hub.id)
+  // A drag is active, or one started/finished while we were loading: this
+  // data has pre-drag ordering, so painting it would yank rows out from
+  // under the user's finger. saveRowOrder() re-runs a refresh after the drop.
+  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) return
   hubSensorsCache[hub.id] = sensors
   if (sensors.length === 0) {
     if (!tableEl.querySelector(".empty-row")) {
@@ -1859,6 +1901,7 @@ async function populateHub(hub, changedSensorIds) {
     }
   }
 
+  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) return
   // Update rows in place (by id) instead of clearing the table -- appendChild
   // on an already-attached row just reorders it, so this keeps existing DOM
   // nodes alive and only rewrites cell content, eliminating the blank-frame
