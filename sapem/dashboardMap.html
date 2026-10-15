@@ -124,6 +124,7 @@ body.map-fs-lock { overflow: hidden !important; position: fixed !important; inse
 /* Always-on "flag" labels for sensors/lines (toggled via "Show name on map") */
 .sapem-flag-label { background: rgba(15,23,42,0.92) !important; color: white !important; border: 1px solid #334155 !important; border-radius: 6px !important; font-size: 11px !important; font-weight: 700 !important; padding: 2px 7px !important; box-shadow: 0 2px 6px rgba(0,0,0,0.5) !important; }
 .sapem-flag-label::before { display: none !important; }
+.row-dragging { outline: 1px solid rgba(34,197,94,0.55); outline-offset: -1px; }
 .row-grab-handle:active { cursor: grabbing !important; color: #cbd5e1 !important; }
 
 /* Sensor table layout -- fixed column widths, single-line ellipsis-
@@ -1671,7 +1672,7 @@ function sensorRowHTML(sensor, latest, low, hubId) {
   // card's border) instead of eating into the name column's width.
   const handle = hubId ? `
     <span class="row-grab-handle" title="Drag to reorder" data-sensor-id="${sensor.id}"
-      style="position:absolute;left:-24px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:24px;height:44px;cursor:grab;touch-action:none;-webkit-touch-callout:none;color:#64748b;-webkit-user-select:none;user-select:none;">
+      style="position:absolute;left:-26px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:flex-start;box-sizing:border-box;padding-left:6px;width:32px;height:44px;-webkit-tap-highlight-color:transparent;cursor:grab;touch-action:none;-webkit-touch-callout:none;color:#64748b;-webkit-user-select:none;user-select:none;">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="pointer-events:none;">
         <circle cx="8" cy="6" r="2"/><circle cx="16" cy="6" r="2"/>
         <circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/>
@@ -1715,28 +1716,124 @@ function openSpotlight(sensorId) {
 // mouse AND touch, unlike native HTML5 drag/drop which iOS/Android browsers
 // handle inconsistently) -- persists per-hub via hub_sensors.sort_order.
 // One listener set per table, attached once and reused across re-renders.
+// ── Tuning knobs for the drag feel ─────────────────────────────────────────
+// ROW_SWAP_OVERLAP: how far (as a fraction of the neighbour row's height) the
+// dragged row must be pulled into a neighbour before that neighbour slides out
+// of the way. 0.5 = the old "centre passes centre" feel (needs ~a whole row of
+// travel); LOWER = more eager/forgiving. Keep it under 0.5 or rows will flicker
+// back and forth (there is no hysteresis margin left above that).
+const ROW_SWAP_OVERLAP = 0.3
+// Distance from the top/bottom of the screen where dragging auto-scrolls.
+const ROW_AUTOSCROLL_EDGE = 90
+
 let rowDragCtx = null
 // Bumped every time a drag starts/ends. populateHub() uses it to detect that a
 // drag happened while it was awaiting the network, so it never repaints the
 // table with stale (pre-drag) order underneath the user's finger.
 let rowDragSeq = 0
 
-// Always resets the dragged row's temporary styles and drops all window-level
-// listeners -- the ONE cleanup path for drop, cancel, blur, and recovery.
-function endRowDrag(persist) {
+// ── On-phone drag debug overlay ────────────────────────────────────────────
+// No console on a home-screen app, so this prints what the drag code sees.
+// Toggle: tap the "SapEM Systems" title 5 times quickly (or add ?dragdebug=1).
+// It logs: taps that MISSED a handle (and by how many px), each drag's move
+// count / swaps / duration, and WHY it ended (up vs. cancel vs. blur) -- a
+// "cancel" means the browser/OS stole the gesture, which is the classic cause
+// of a drag that feels like it randomly drops.
+let dragDebugOn = false
+try { dragDebugOn = localStorage.getItem("sapemDragDebug") === "1" } catch (e) {}
+if (/[?&]dragdebug=1/.test(location.search)) dragDebugOn = true
+let dragDebugEl = null, dragDebugLines = []
+
+function dragDbg(msg) {
+  if (!dragDebugOn) return
+  if (!dragDebugEl) {
+    dragDebugEl = document.createElement("div")
+    dragDebugEl.style.cssText = "position:fixed;left:6px;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:20000;background:rgba(0,0,0,.85);color:#86efac;font:11px/1.35 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap;"
+    document.body.appendChild(dragDebugEl)
+  }
+  dragDebugLines.push(`${(performance.now() / 1000).toFixed(1)}s ${msg}`)
+  if (dragDebugLines.length > 9) dragDebugLines.shift()
+  dragDebugEl.textContent = dragDebugLines.join("\n")
+}
+
+function setDragDebug(on) {
+  dragDebugOn = on
+  try { localStorage.setItem("sapemDragDebug", on ? "1" : "0") } catch (e) {}
+  if (!on && dragDebugEl) { dragDebugEl.remove(); dragDebugEl = null; dragDebugLines = [] }
+  if (on) dragDbg("drag debug ON (tap title 5x to turn off)")
+  showToast(on ? "Drag debug on" : "Drag debug off", { green: on })
+}
+
+;(() => {
+  const h1 = document.querySelector("header h1"); if (!h1) return
+  let taps = 0, timer = null
+  h1.addEventListener("click", () => {
+    taps++
+    clearTimeout(timer); timer = setTimeout(() => { taps = 0 }, 2500)
+    if (taps >= 5) { taps = 0; setDragDebug(!dragDebugOn) }
+  })
+  // Near-miss detector: a tap close to, but not on, a grab handle is the
+  // signature of "the handle is too small / I can't hit it".
+  document.addEventListener("pointerdown", e => {
+    if (!dragDebugOn || e.target.closest(".row-grab-handle")) return
+    let best = Infinity
+    document.querySelectorAll(".row-grab-handle").forEach(hd => {
+      const r = hd.getBoundingClientRect()
+      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right)
+      const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom)
+      best = Math.min(best, Math.hypot(dx, dy))
+    })
+    if (best <= 60) dragDbg(`near-miss: tap ${Math.round(best)}px from a handle`)
+  }, true)
+})()
+
+// Moves `el` to sit before `refNode` and animates it sliding from where it
+// WAS to where it is now (FLIP), so rows visibly glide out of the way instead
+// of teleporting.
+function flipMove(el, parent, refNode) {
+  const y0 = el.getBoundingClientRect().top
+  parent.insertBefore(el, refNode)
+  const d = y0 - el.getBoundingClientRect().top
+  if (!d) return
+  el.style.transition = "none"
+  el.style.transform = `translateY(${d}px)`
+  void el.offsetHeight
+  el.style.transition = "transform 150ms ease"
+  el.style.transform = ""
+  clearTimeout(el._flipT)
+  el._flipT = setTimeout(() => { el.style.transition = "" }, 190)
+}
+
+// The ONE cleanup path for drop, cancel, blur, and recovery. The row eases
+// into its final slot instead of snapping, then its temporary styles reset.
+function endRowDrag(persist, reason) {
   const ctx = rowDragCtx
   if (!ctx) return
   rowDragCtx = null
   rowDragSeq++
+  cancelAnimationFrame(ctx.raf)
   window.removeEventListener("pointermove", ctx.onMove)
   window.removeEventListener("pointerup", ctx.onUp)
   window.removeEventListener("pointercancel", ctx.onCancel)
   window.removeEventListener("blur", ctx.onCancel)
   document.removeEventListener("visibilitychange", ctx.onCancel)
+  document.body.style.userSelect = ""; document.body.style.webkitUserSelect = ""
+
   const tr = ctx.tr
-  tr.style.position = ""; tr.style.zIndex = ""; tr.style.background = ""
-  tr.style.boxShadow = ""; tr.style.transform = ""; tr.style.willChange = ""
-  tr.classList.remove("row-dragging")
+  tr.style.transition = "transform 160ms ease, box-shadow 160ms ease"
+  tr.style.transform = ""
+  tr.style.boxShadow = "0 0 0 rgba(0,0,0,0)"
+  clearTimeout(tr._settle)
+  tr._settle = setTimeout(() => {
+    tr.style.position = ""; tr.style.zIndex = ""; tr.style.background = ""
+    tr.style.boxShadow = ""; tr.style.transform = ""; tr.style.willChange = ""
+    tr.style.transition = ""
+    tr.classList.remove("row-dragging")
+  }, 190)
+
+  dragDbg(`end(${reason || "?"}) ${Math.round(performance.now() - ctx.t0)}ms moves=${ctx.moves} swaps=${ctx.swaps}` +
+    (reason === "pointercancel" ? "  <- browser stole the gesture" : "") +
+    (ctx.moves === 0 ? "  <- released without moving" : ""))
   if (persist) saveRowOrder(ctx.tableEl, ctx.hubId)
 }
 
@@ -1756,7 +1853,7 @@ async function saveRowOrder(tableEl, hubId) {
     }
   })
   try { if (updates.length) await Promise.all(updates) }
-  catch (err) { console.warn("saving sensor order failed:", err) }
+  catch (err) { console.warn("saving sensor order failed:", err); dragDbg("save FAILED: " + (err && err.message)) }
   // Catch up on any refresh that was skipped while the drag was active.
   const hub = allHubs.find(h => h.id === hubId)
   if (hub && !rowDragCtx) populateHub(hub, new Set())
@@ -1765,73 +1862,105 @@ async function saveRowOrder(tableEl, hubId) {
 function initRowDrag(tableEl, hubId) {
   if (tableEl._dragInit) return
   tableEl._dragInit = true
+  const isRow = el => !!(el && el.id && el.id.startsWith("row-"))
 
   tableEl.addEventListener("pointerdown", e => {
     const handle = e.target.closest(".row-grab-handle")
     if (!handle) return
     // Recover from a stuck drag (e.g. an up/cancel event that never arrived)
     // instead of silently ignoring every future drag attempt.
-    if (rowDragCtx) endRowDrag(false)
+    if (rowDragCtx) endRowDrag(false, "recover")
     const tr = handle.closest("tr")
-    if (!tr || !tr.id || !tr.id.startsWith("row-")) return
+    if (!isRow(tr)) return
     e.preventDefault()
 
     const ctx = {
       tableEl, hubId, tr, pointerId: e.pointerId,
-      startClientY: e.clientY
+      startClientY: e.clientY, lastY: e.clientY, scrollY0: window.scrollY,
+      t0: performance.now(), lastLog: 0, moves: 0, swaps: 0, raf: 0
     }
-    // These listeners live on `window`, NOT on the table or the handle: the
-    // handle sits outside the table (in the card gutter), and the row's
-    // DOM can be touched mid-drag, so element-bound listeners/pointer
-    // capture can silently stop receiving the release -- which is exactly
-    // what left rows stuck highlighted and offset.
+    // Displacement of the finger from the dragged row's CURRENT slot. The
+    // scroll term keeps the row under the finger while the page auto-scrolls.
+    const dyNow = () => ctx.lastY - ctx.startClientY + (window.scrollY - ctx.scrollY0)
+
+    // Re-evaluates swaps and the dragged row's offset. IMPORTANT: the dragged
+    // <tr> itself is never moved in the DOM (re-inserting it would detach the
+    // element that owns the touch and iOS would stop delivering events). We
+    // move the NEIGHBOUR to the other side of it instead -- same resulting order.
+    ctx.update = () => {
+      for (let guard = 0; guard < 8; guard++) {
+        const d = dyNow()
+        const next = tr.nextElementSibling, prev = tr.previousElementSibling
+        let moved = false
+        const topBefore = tr.offsetTop
+        if (isRow(next) && d > ROW_SWAP_OVERLAP * next.offsetHeight) {
+          flipMove(next, tableEl, tr); moved = true
+        } else if (isRow(prev) && d < -ROW_SWAP_OVERLAP * prev.offsetHeight) {
+          flipMove(prev, tableEl, tr.nextSibling); moved = true
+        }
+        if (!moved) break
+        // Shift the reference by however far the dragged row's slot actually
+        // moved (measured, not assumed, so mixed row heights stay exact).
+        ctx.startClientY += tr.offsetTop - topBefore
+        ctx.swaps++
+        dragDbg(`swap #${ctx.swaps}`)
+      }
+      tr.style.transform = `translateY(${dyNow()}px)`
+    }
+
     ctx.onMove = ev => {
       if (ev.pointerId !== ctx.pointerId) return
       ev.preventDefault()
-      const dy = ev.clientY - ctx.startClientY
-      tr.style.transform = `translateY(${dy}px)`
-
-      // Swap with a neighbour once the dragged row's center passes the
-      // neighbour's center. IMPORTANT: the dragged <tr> itself is never
-      // moved in the DOM (re-inserting it would detach the element that owns
-      // the touch and iOS would stop delivering events). We move the
-      // NEIGHBOUR to the other side of it instead -- same resulting order.
-      const mid = () => tr.offsetTop + (ev.clientY - ctx.startClientY) + tr.offsetHeight / 2
-      const next = tr.nextElementSibling
-      if (next && next.id && next.id.startsWith("row-") &&
-          mid() > next.offsetTop + next.offsetHeight / 2) {
-        const h = next.offsetHeight
-        tableEl.insertBefore(next, tr)
-        ctx.startClientY += h
-        tr.style.transform = `translateY(${ev.clientY - ctx.startClientY}px)`
-        return
-      }
-      const prev = tr.previousElementSibling
-      if (prev && prev.id && prev.id.startsWith("row-") &&
-          mid() < prev.offsetTop + prev.offsetHeight / 2) {
-        const h = prev.offsetHeight
-        tableEl.insertBefore(prev, tr.nextSibling)
-        ctx.startClientY -= h
-        tr.style.transform = `translateY(${ev.clientY - ctx.startClientY}px)`
+      ctx.lastY = ev.clientY
+      ctx.moves++
+      ctx.update()
+      const now = performance.now()
+      if (dragDebugOn && now - ctx.lastLog > 400) {
+        ctx.lastLog = now
+        dragDbg(`drag moves=${ctx.moves} dy=${Math.round(dyNow())} swaps=${ctx.swaps}`)
       }
     }
-    ctx.onUp = ev => { if (ev.pointerId === ctx.pointerId) endRowDrag(true) }
-    ctx.onCancel = () => endRowDrag(true)
+    ctx.onUp = ev => { if (ev.pointerId === ctx.pointerId) endRowDrag(true, "pointerup") }
+    ctx.onCancel = ev => {
+      if (ev && ev.type === "visibilitychange" && !document.hidden) return
+      endRowDrag(true, (ev && ev.type) || "cancel")
+    }
+
+    // Auto-scroll when the finger is near the top/bottom edge, so tables
+    // taller than the screen can still be reordered end to end.
+    const tick = () => {
+      if (rowDragCtx !== ctx) return
+      const edge = ROW_AUTOSCROLL_EDGE
+      let v = 0
+      if (ctx.lastY < edge) v = -Math.ceil((edge - ctx.lastY) / edge * 14)
+      else if (ctx.lastY > window.innerHeight - edge) v = Math.ceil((ctx.lastY - (window.innerHeight - edge)) / edge * 14)
+      if (v) { window.scrollBy(0, v); ctx.update() }
+      ctx.raf = requestAnimationFrame(tick)
+    }
 
     rowDragCtx = ctx
     rowDragSeq++
+    // These listeners live on `window`, NOT on the table or the handle: the
+    // handle sits outside the table (in the card gutter), so element-bound
+    // listeners can silently stop receiving the release -- which is exactly
+    // what left rows stuck highlighted and offset.
     window.addEventListener("pointermove", ctx.onMove, { passive: false })
     window.addEventListener("pointerup", ctx.onUp)
     window.addEventListener("pointercancel", ctx.onCancel)
     window.addEventListener("blur", ctx.onCancel)
     document.addEventListener("visibilitychange", ctx.onCancel)
+    document.body.style.userSelect = "none"; document.body.style.webkitUserSelect = "none"
 
+    clearTimeout(tr._settle)
     tr.classList.add("row-dragging")
+    tr.style.transition = "none"
     tr.style.position = "relative"
     tr.style.zIndex = "30"
     tr.style.background = "#1e293b"
     tr.style.boxShadow = "0 6px 18px rgba(0,0,0,0.55)"
     tr.style.willChange = "transform"
+    ctx.raf = requestAnimationFrame(tick)
+    dragDbg(`down on handle y=${Math.round(e.clientY)}`)
   })
 }
 
@@ -1854,7 +1983,7 @@ async function populateHub(hub, changedSensorIds) {
   // A drag is active, or one started/finished while we were loading: this
   // data has pre-drag ordering, so painting it would yank rows out from
   // under the user's finger. saveRowOrder() re-runs a refresh after the drop.
-  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) return
+  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) { dragDbg("refresh skipped (drag)"); return }
   hubSensorsCache[hub.id] = sensors
   if (sensors.length === 0) {
     if (!tableEl.querySelector(".empty-row")) {
@@ -1901,7 +2030,7 @@ async function populateHub(hub, changedSensorIds) {
     }
   }
 
-  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) return
+  if (rowDragCtx || rowDragSeq !== dragSeqAtStart) { dragDbg("refresh skipped (drag)"); return }
   // Update rows in place (by id) instead of clearing the table -- appendChild
   // on an already-attached row just reorders it, so this keeps existing DOM
   // nodes alive and only rewrites cell content, eliminating the blank-frame
