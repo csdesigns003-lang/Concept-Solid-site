@@ -79,6 +79,100 @@ padding:1.1rem 1.35rem;
 flex-shrink:0;
 }
 
+.hub-tag{
+display:inline-block;
+padding:0.2rem 0.8rem;
+border-radius:9999px;
+font-weight:700;
+font-size:0.85rem;
+white-space:nowrap;
+}
+
+.tag-v1{
+background:#e5e7eb;
+color:#374151;
+}
+
+.tag-v2{
+background:#22c55e;
+color:#ffffff;
+}
+
+.sub-head{
+display:flex;
+align-items:center;
+gap:0.75rem;
+flex-wrap:wrap;
+margin:0.5rem 0 1rem 0;
+}
+
+.sub-head-divider{
+border-top:2px dashed #86efac;
+margin:2rem 0 1.5rem 0;
+}
+
+.led-table-wrap{
+overflow-x:auto;
+border-radius:0.85rem;
+box-shadow:0 3px 10px rgba(0,0,0,0.05);
+border:1px solid #dcfce7;
+background:#ffffff;
+}
+
+.led-table{
+width:100%;
+border-collapse:collapse;
+min-width:34rem;
+}
+
+.led-table th,
+.led-table td{
+padding:0.75rem 1rem;
+text-align:left;
+vertical-align:top;
+border-bottom:1px solid #dcfce7;
+}
+
+.led-table tr:last-child td{
+border-bottom:none;
+}
+
+.led-table th{
+background:#dcfce7;
+font-size:0.85rem;
+color:#166534;
+}
+
+.led-dots{
+white-space:nowrap;
+}
+
+.led-dot{
+display:inline-block;
+width:0.75rem;
+height:0.75rem;
+border-radius:9999px;
+background:#22c55e;
+box-shadow:0 0 6px rgba(34,197,94,0.6);
+margin-right:0.2rem;
+}
+
+.led-code{
+font-weight:700;
+color:#166534;
+margin-left:0.4rem;
+}
+
+.inner-steps{
+list-style:decimal;
+padding-left:1.25rem;
+margin-top:0.5rem;
+}
+
+.inner-steps li{
+margin-bottom:0.35rem;
+}
+
 </style>
 
 </head>
@@ -198,9 +292,27 @@ Cart
 SapEM System Setup Guide
 </h1>
 
-<p class="text-gray-700 mb-16 text-lg">
+<p class="text-gray-700 mb-8 text-lg">
 Follow these steps to install and activate your SapEM wireless monitoring system.
 </p>
+
+<div class="note-card mb-12">
+<p class="text-gray-800 font-bold mb-2">Which hub do you have?</p>
+<p class="text-gray-800 mb-2">
+<strong>Hub V2</strong> is the next generation of the SapEM hub. It has a round power button on the outside of the box with a
+green light ring around it, plus a sealed Ethernet port.
+<a href="#hub-v2" class="text-[#006400] font-semibold underline">Jump to Hub V2 setup</a>
+</p>
+<p class="text-gray-800">
+<strong>Hub V1</strong> is the previous generation. It has USB ports on the side of the box and no light on the outside.
+<a href="#hub-v1" class="text-[#006400] font-semibold underline">Jump to Hub V1 setup</a>
+</p>
+<p class="text-gray-800 mt-2">
+Everything after Section 1 applies to both hubs. A few Hub V2 notes are marked
+<span class="hub-tag tag-v2">V2</span>. If your hub shows blinking codes, see the
+<a href="#led-guide" class="text-[#006400] font-semibold underline">Hub V2 LED guide</a> at the bottom of this page.
+</p>
+</div>
 
 
 <!-- SECTION 1 -->
@@ -211,6 +323,11 @@ Follow these steps to install and activate your SapEM wireless monitoring system
 <h2 class="text-2xl font-bold">
 Setup Receiving Hub
 </h2>
+</div>
+
+<div class="sub-head" id="hub-v1">
+<span class="hub-tag tag-v1">Hub V1</span>
+<h3 class="text-lg font-bold text-gray-800">Previous generation</h3>
 </div>
 
 <div class="space-y-3">
@@ -233,6 +350,76 @@ Setup Receiving Hub
 <div class="step-card">
 <span class="step-num">4</span>
 <p class="text-gray-700">Plug in ethernet (recommended). If not using ethernet connect the hub to WiFi by clicking the WiFi symbol in the top right corner (mouse not included, can be installed in any USB port).</p>
+</div>
+
+</div>
+<div class="sub-head-divider"></div>
+
+<div class="sub-head" id="hub-v2">
+<span class="hub-tag tag-v2">Hub V2</span>
+<h3 class="text-lg font-bold text-gray-800">Latest generation</h3>
+</div>
+
+<div class="space-y-3">
+
+<div class="step-card">
+<span class="step-num">1</span>
+<p class="text-gray-700">Install the antenna.</p>
+</div>
+
+<div class="step-card">
+<span class="step-num">2</span>
+<p class="text-gray-700">Ethernet is recommended. Plug your ethernet cable into the port on the outside of the box <strong>before</strong> powering on. The hub looks for an ethernet connection for about 10 seconds at power-up and uses it automatically. If you are using WiFi instead, skip this step.</p>
+</div>
+
+<div class="step-card">
+<span class="step-num">3</span>
+<p class="text-gray-700">Plug the 5V USB-C wall adapter into the power inlet on the outside of the box, then press the round power button in so it latches on. The green ring will blink rapidly while the hub starts up. No display, keyboard, or mouse is needed.</p>
+</div>
+
+<div class="step-card">
+<span class="step-num">4</span>
+<div class="text-gray-700">
+<p><strong>Using WiFi (no ethernet)?</strong> After about 10 seconds with no ethernet cable, the green ring changes to a slow, even blink. That means the hub's WiFi setup page is open. Use your phone to connect the hub to your WiFi:</p>
+<ol class="inner-steps">
+<li>Open your phone's WiFi settings and join the network named <strong>SapEM-Hub-Setup</strong> (no password).</li>
+<li>The setup page should open automatically. If it does not, open your phone's web browser and it should redirect you.</li>
+<li>Choose your WiFi network from the list, enter its password, and press Save.</li>
+<li>The hub will connect and the ring will stop its slow blink. Your phone may warn that SapEM-Hub-Setup has no internet. That is normal, so you can switch back to your regular WiFi.</li>
+</ol>
+</div>
+</div>
+
+</div>
+
+<div class="space-y-4 mt-6">
+
+<h3 class="text-lg font-bold text-gray-800">
+Hub V2 Notes
+</h3>
+
+<div class="note-card">
+<p class="text-gray-800">
+<strong>WiFi setup times out after 3 minutes.</strong> If it does, the hub restarts and opens the setup page again.
+The hub only works on <strong>2.4 GHz</strong> WiFi networks.
+</p>
+</div>
+
+<div class="note-card">
+<p class="text-gray-800">
+<strong>Changing your WiFi network or moving to ethernet.</strong> The hub chooses ethernet or WiFi each time it
+powers on. If you plug in ethernet later, switch the power button off and on again. To make the hub forget its WiFi
+network and open the setup page again, unplug the ethernet cable, then hold the <strong>Forget WiFi</strong> button
+on the main circuit board inside the enclosure while turning the hub on. Keep holding it until the green ring
+starts its slow, even blink (about 15 seconds).
+</p>
+</div>
+
+<div class="note-card">
+<p class="text-gray-800">
+<strong>Using the hub outdoors.</strong> The ports and button are sealed and the power inlet is weather resistant.
+For wet locations, route the ethernet cable through the included cable cover and thread it onto the ethernet port fitting.
+</p>
 </div>
 
 </div>
@@ -297,6 +484,15 @@ Connecting Hub to Account
 <p class="text-gray-700">Enter the number found on the inside of the hub enclosure and add your desired name (name can be changed anytime). Press "Add Hub" and the dashboard will populate.</p>
 </div>
 
+<div class="note-card">
+<p class="text-gray-800">
+<span class="hub-tag tag-v2">V2</span>
+Once the hub is online but not yet added to an account, the green ring stays mostly on with brief dropouts. The hub
+checks for its account about every 30 seconds, so after you press "Add Hub" the ring switches to a slow breathing
+glow within a minute or so. That means it is running normally.
+</p>
+</div>
+
 </div>
 </div>
 
@@ -352,6 +548,14 @@ Wait 30 seconds before turning on more sensors to allow the binding to fully ini
 </p>
 </div>
 
+<div class="note-card">
+<p class="text-gray-800">
+<span class="hub-tag tag-v2">V2</span>
+Hub V2 gives one long flash of the green ring each time it hears a sensor, even before that sensor is added to your
+account. This is a quick way to confirm a new sensor is reaching the hub.
+</p>
+</div>
+
 <div class="note-card flex flex-col sm:flex-row items-center sm:items-stretch gap-5">
 
 <img src="../images/charging-port.jpg"
@@ -388,6 +592,96 @@ fully charged, that same light switches to
 
 </div>
 
+</div>
+
+</div>
+
+<!-- LED GUIDE (footer of the guide) -->
+<div class="section-block" id="led-guide">
+
+<div class="flex items-center gap-4 mb-2">
+<span class="section-icon">💡</span>
+<h2 class="text-2xl font-bold">
+Hub V2 LED Guide
+</h2>
+</div>
+
+<p class="text-gray-700 mb-6">
+The green ring around the power button on Hub V2 shows what the hub is doing. Hub V1 does not have this light.
+</p>
+
+<h3 class="text-lg font-bold mb-3 text-gray-800">Normal operation</h3>
+
+<div class="led-table-wrap mb-8">
+<table class="led-table">
+<thead>
+<tr><th>What you see</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td>Slow breathing glow</td><td>Everything is working normally.</td></tr>
+<tr><td>Rapid blinking</td><td>Starting up or connecting. This is normal for the first few seconds after power-on.</td></tr>
+<tr><td>Slow, even blink</td><td>WiFi setup page is open. Join <strong>SapEM-Hub-Setup</strong> on your phone (see Section 1).</td></tr>
+<tr><td>Mostly on with brief dropouts</td><td>Online and waiting to be added to an account (see Section 3).</td></tr>
+<tr><td>One long flash</td><td>A sensor transmission was received.</td></tr>
+<tr><td>Two quick flashes</td><td>A batch of readings was saved to your dashboard (about every 90 seconds).</td></tr>
+<tr><td>Four very fast flashes</td><td>A garbled or dropped transmission was received. An occasional one is normal.</td></tr>
+<tr><td>Frantic blinking</td><td>The hub is restarting itself. It will recover on its own.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 class="text-lg font-bold mb-3 text-gray-800">Error codes</h3>
+
+<p class="text-gray-700 mb-4">
+An error shows as a set number of flashes, a pause, then the same flashes again. Codes clear on their own once the
+problem is fixed. If more than one problem exists, the lowest number is shown first, so a new code may appear after
+you fix the first one.
+</p>
+
+<div class="led-table-wrap mb-6">
+<table class="led-table">
+<thead>
+<tr><th>Flashes</th><th>Problem</th><th>What to do</th></tr>
+</thead>
+<tbody>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">2</span></td>
+<td><strong>No network connection</strong></td>
+<td>Ethernet: check the cable is firmly plugged in at both ends and the router or switch is on. WiFi: the hub lost its network, so check your router. If you changed your WiFi name or password, use the Forget WiFi button (see Hub V2 Notes) and set it up again.</td>
+</tr>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">3</span></td>
+<td><strong>Connected to your network, but no internet</strong></td>
+<td>Check that other devices on the same network can get online. Restart your router if needed. The hub reconnects on its own when the internet returns.</td>
+</tr>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">4</span></td>
+<td><strong>Internet works, but SapEM servers are returning errors</strong></td>
+<td>This is usually temporary. Wait a few minutes. If it keeps happening, contact us.</td>
+</tr>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">5</span></td>
+<td><strong>Hub could not register with SapEM</strong></td>
+<td>Make sure your internet connection is stable, then switch the hub off and on. If it keeps happening, contact us with the number found inside the hub enclosure.</td>
+</tr>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">6</span></td>
+<td><strong>Radio module not responding</strong></td>
+<td>Switch the hub off and on. If the code returns, contact us. The radio module may need service.</td>
+</tr>
+<tr>
+<td class="led-dots"><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-code">7</span></td>
+<td><strong>Radio settings failed to apply</strong></td>
+<td>Switch the hub off and on. If the code returns, contact us.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="note-card">
+<p class="text-gray-800">
+Need help? Email <strong>sapemsystems@concept-solid.com</strong> and tell us how many flashes you see.
+</p>
 </div>
 
 </div>
