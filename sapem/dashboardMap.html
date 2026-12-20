@@ -159,10 +159,12 @@ body.map-fs-lock { overflow: hidden !important; position: fixed !important; inse
 .line-draw-active .leaflet-interactive { cursor: crosshair !important; }
 
 /* ═══ TV VIEW (second display mode; standard view is untouched) ═══ */
-/* Page behind is frozen (fixed) while TV View is open so only the TV view can scroll */
-body.tv-lock { position: fixed !important; left: 0 !important; right: 0 !important; width: 100% !important; overflow: hidden !important; }
+/* While TV View is open the standard page is taken out of layout completely (not just covered),
+   so nothing behind it can scroll, resize or repaint underneath the TV view */
+body.tv-lock > *:not(#tvView):not(.toast):not(script) { display: none !important; }
 .tv-view { display: none; position: fixed; inset: 0; z-index: 90; background: #0f172a; flex-direction: column; box-sizing: border-box; overscroll-behavior: contain;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  padding: calc(env(safe-area-inset-top) + 28px) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@supports (height: 100dvh) { .tv-view { height: 100dvh; } }
 .tv-view.open { display: flex; }
 .tv-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; flex-shrink: 0; border-bottom: 1px solid #1e293b; }
 .tv-topbar-title { font-weight: 700; font-size: clamp(14px, 2.2vmin, 26px); }
@@ -2488,6 +2490,7 @@ function tvEnsureHubPanel(hub) {
         <div class="tv-gv">---</div><div class="tv-gu">inHg</div>
       </div>
     </div>`
+  if (tvRO) tvRO.observe(p.querySelector(".tv-body"))
   return p
 }
 
@@ -2513,6 +2516,18 @@ function tvPickGrid(n, W, H) {
   }
   return best
 }
+
+// Each block's gauge size follows the block's real size. Without this, header
+// text changing width (e.g. "Last data 9 m" -> "10 m" wrapping onto a second
+// line) shrank the block while the gauge kept its old size, which cut it off
+// until the next data update re-ran the layout.
+const tvRO = (typeof ResizeObserver !== "undefined") ? new ResizeObserver(entries => {
+  for (const e of entries) {
+    const w = e.contentRect.width, h = e.contentRect.height
+    const gb = e.target.querySelector(".tv-gauge-box")
+    if (gb && w > 0 && h > 0) gb.style.setProperty("--s", Math.min(w, h))
+  }
+}) : null
 
 function layoutTvPanel(p) {
   const body = p.querySelector(".tv-body"), gb = p.querySelector(".tv-gauge-box")
@@ -2548,6 +2563,21 @@ function layoutTv() {
   const rem = n % c   // a short last row: stretch its final block across the gap
   panels.forEach((p, i) => { p.style.gridColumn = (i === n - 1 && rem) ? `span ${c - rem + 1}` : "auto" })
   panels.forEach(layoutTvPanel)
+  _tvLaidW = hubsEl.clientWidth; _tvLaidH = hubsEl.clientHeight
+}
+
+// iOS can report the screen height slightly differently right as the overlay
+// opens and a moment later. Whatever the cause, if the TV area's real size
+// ends up meaningfully different from what the layout was computed for, lay
+// it out again once (small changes are ignored, so it can't flip-flop).
+let _tvLaidW = 0, _tvLaidH = 0
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => {
+    if (!tvActive) return
+    const el = document.getElementById("tvHubs"); if (!el) return
+    if (Math.abs(el.clientWidth - _tvLaidW) < 40 && Math.abs(el.clientHeight - _tvLaidH) < 40) return
+    layoutTv()
+  }).observe(document.getElementById("tvHubs"))
 }
 
 function tvTick() {
@@ -2570,13 +2600,18 @@ function renderTvView() {
   }
   hubsEl.querySelectorAll(".tv-empty").forEach(el => el.remove())
   const wanted = new Set()
+  let structureChanged = false
   allHubs.forEach((hub, i) => {
+    const existed = !!document.getElementById(`tvhub-${hub.id}`)
     const p = tvEnsureHubPanel(hub); wanted.add(p.id)
-    if (hubsEl.children[i] !== p) hubsEl.insertBefore(p, hubsEl.children[i] || null)
+    if (!existed) structureChanged = true
+    if (hubsEl.children[i] !== p) { hubsEl.insertBefore(p, hubsEl.children[i] || null); structureChanged = true }
     updateTvHub(hub, p)
   })
-  Array.from(hubsEl.children).forEach(el => { if (!wanted.has(el.id)) el.remove() })
-  layoutTv(); tvTick()
+  Array.from(hubsEl.children).forEach(el => { if (!wanted.has(el.id)) { if (tvRO) tvRO.unobserve(el.querySelector(".tv-body")); el.remove(); structureChanged = true } })
+  // A plain data update (new reading) only changes text and the needle: no re-layout, so nothing can jump
+  if (structureChanged) layoutTv()
+  tvTick()
 }
 
 async function tvRequestWake() {
@@ -2598,15 +2633,17 @@ function toggleTvView(force) {
   if (on) {
     // Freeze the page behind the overlay at its current scroll position
     tvScrollY = window.scrollY || 0
-    body.style.top = `-${tvScrollY}px`
     body.classList.add("tv-lock")
     document.getElementById("tvView").classList.add("open")
     _tvLastW = window.innerWidth; _tvLastH = window.innerHeight
-    renderTvView(); tvTimer = setInterval(tvTick, 30000); tvRequestWake()
+    renderTvView(); layoutTv()
+    tvTimer = setInterval(tvTick, 30000); tvRequestWake()
   } else {
     document.getElementById("tvView").classList.remove("open")
-    body.classList.remove("tv-lock"); body.style.top = ""
+    body.classList.remove("tv-lock")
     window.scrollTo(0, tvScrollY)
+    // the map was out of layout while TV View was open; let Leaflet re-measure it
+    requestAnimationFrame(() => { try { hubMaps[SHARED_KEY]?.map.invalidateSize() } catch (e) {} })
     clearInterval(tvTimer); tvTimer = null; tvReleaseWake()
   }
   try { localStorage.setItem(TV_MODE_KEY, on ? "tv" : "standard") } catch (e) {}
