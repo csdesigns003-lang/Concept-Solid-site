@@ -159,7 +159,8 @@ body.map-fs-lock { overflow: hidden !important; position: fixed !important; inse
 .line-draw-active .leaflet-interactive { cursor: crosshair !important; }
 
 /* ═══ TV VIEW (second display mode; standard view is untouched) ═══ */
-body.tv-lock { overflow: hidden !important; }
+/* Page behind is frozen (fixed) while TV View is open so only the TV view can scroll */
+body.tv-lock { position: fixed !important; left: 0 !important; right: 0 !important; width: 100% !important; overflow: hidden !important; }
 .tv-view { display: none; position: fixed; inset: 0; z-index: 90; background: #0f172a; flex-direction: column; box-sizing: border-box; overscroll-behavior: contain;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .tv-view.open { display: flex; }
@@ -168,36 +169,23 @@ body.tv-lock { overflow: hidden !important; }
 .tv-topbar-time { color: #94a3b8; font-size: clamp(12px, 1.9vmin, 22px); font-variant-numeric: tabular-nums; }
 .tv-exit-btn { background: #334155; color: white; border: none; border-radius: 8px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .tv-exit-btn:hover { background: #475569; }
-.tv-hubs { flex: 1; min-height: 0; display: grid; gap: 12px; padding: 12px; box-sizing: border-box; }
-.tv-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 18px; }
+.tv-hubs { flex: 1; min-height: 0; display: grid; align-content: start; gap: 12px; padding: 12px; box-sizing: border-box;
+  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.tv-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 18px; padding: 40px 0; }
 .tv-hub { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid #334155; border-radius: 14px; padding: 12px; box-sizing: border-box; overflow: hidden; }
-.tv-hub-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; flex-shrink: 0; margin-bottom: 8px; }
-.tv-hub-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 700; color: #22c55e; font-size: clamp(14px, 2.4vmin, 30px); }
+.tv-hub-head { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; margin-bottom: 8px; }
+.tv-hub-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 700; color: #22c55e; font-size: clamp(15px, 2.4vmin, 30px); }
 .tv-hub-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tv-hub-stats { display: flex; gap: 4px 16px; flex-wrap: wrap; color: #94a3b8; font-size: clamp(11px, 1.7vmin, 20px); }
+.tv-hub-stats { display: flex; gap: 4px 16px; flex-wrap: wrap; color: #94a3b8; font-size: clamp(12px, 1.7vmin, 20px); }
 .tv-hub-stats b { color: #fff; font-weight: 600; }
 .tv-low-chip { color: #fbbf24; font-weight: 700; display: none; }
-.tv-body { flex: 1; min-height: 0; display: flex; gap: 10px; }
-.tv-gauge-box { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #1e293b; border-radius: 12px; text-align: center; overflow: hidden;
+.tv-body { flex: 1; min-height: 0; display: flex; }
+.tv-gauge-box { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #1e293b; border-radius: 12px; text-align: center; overflow: hidden;
   font-size: calc(var(--s) * 0.1px); }
-.tv-gauge-box .gauge-wrap { width: calc(var(--s) * 0.62px); max-width: none; flex: none; }
+.tv-gauge-box .gauge-wrap { width: calc(var(--s) * 0.6px); max-width: none; flex: none; }
 .tv-gl { font-size: .75em; color: #94a3b8; margin-bottom: .2em; }
 .tv-gv { font-size: 1.6em; font-weight: 700; line-height: 1.1; margin-top: .15em; font-variant-numeric: tabular-nums; }
 .tv-gu { font-size: .7em; color: #94a3b8; }
-.tv-tiles { flex: none; display: grid; justify-content: center; align-content: center; }
-.tv-tile { min-width: 0; box-sizing: border-box; background: #1e293b; border: 1px solid transparent; border-radius: 10px; padding: .35em .4em; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; justify-content: space-between; overflow: hidden; font-size: calc(var(--s) * 0.1px); }
-.tv-tile.low { border-color: #f59e0b; background: rgba(120, 53, 15, 0.35); }
-.tv-tile.low .tv-tile-name, .tv-tile.low .tv-tile-val { color: #fbbf24; }
-.tv-tile-name { max-width: 100%; font-size: 1.15em; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tv-tile .gauge-wrap { width: calc(var(--s) * 0.66px); max-width: none; flex: none; }
-.tv-tile-val { font-size: 1.7em; font-weight: 700; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tv-tile-val.dual { font-size: 1.05em; }
-.tv-tile-val .l { font-size: .65em; font-weight: 500; color: #94a3b8; margin: 0 .25em 0 .45em; }
-.tv-tile-val .l:first-child { margin-left: 0; }
-.tv-tile-meta { display: flex; align-items: center; gap: .7em; font-size: .85em; color: #94a3b8; white-space: nowrap; }
-.tv-sig { display: inline-flex; align-items: flex-end; gap: .1em; height: 1em; }
-.tv-sig i { display: block; width: .22em; background: #22c55e; }
 </style>
 <link rel="stylesheet" href="tailwind.css">
 </head>
@@ -2466,27 +2454,18 @@ async function submitRemoveHub() {
 // ═══════════════════════════════════════════════════════════════════
 // TV VIEW -- a second display mode for the same data.
 // Everything here READS the caches populateHub() already fills
-// (hubSensorsCache, latestReadingsCache, hubLastSeenCache, hubStatsCache);
-// it makes no database calls of its own and never touches the standard
-// view's DOM. Hubs are laid out side by side, each with its system gauge
-// plus a mini gauge per sensor, auto-sized so nothing needs scrolling.
+// (hubLastSeenCache, hubStatsCache); it makes no database calls of its own
+// and never touches the standard view's DOM. Each hub gets one block with
+// its stats and System Vacuum gauge. Blocks sit side by side and fit the
+// screen; if they would get too small they keep a fixed size and the TV
+// view itself scrolls (the page behind is frozen).
 // ═══════════════════════════════════════════════════════════════════
-const TV_RATIO = 1.3      // tile height / tile width
-const TV_GAP = 10         // px between tiles / gauge box
-const TV_MIN_TILE = 84    // below this tile width the sensor area scrolls instead of shrinking further
+const TV_GAP = 12         // px between hub blocks
+const TV_MIN_W = 240      // smallest hub block before we stop shrinking and scroll instead
+const TV_MIN_H = 320
 const TV_MODE_KEY = "sapemViewMode"
-let tvActive = false, tvTimer = null, tvWakeLock = null
+let tvActive = false, tvTimer = null, tvWakeLock = null, tvScrollY = 0
 const hubStatsCache = {}  // hubId -> { count, avgP, avgT, lowIds } (filled by populateHub)
-
-function tvFmt2(v) { return v != null ? v.toFixed(2) : "---" }
-
-function tvSigHTML(rssi) {
-  if (rssi == null) return "---"
-  const s = Math.max(0, Math.min(5, Math.floor((rssi + 120) / 10)))
-  let b = ""
-  for (let i = 0; i < 5; i++) b += `<i style="height:${(i + 1) * 20}%;opacity:${i < s ? 1 : 0.2}"></i>`
-  return `<span class="tv-sig">${b}</span>`
-}
 
 function tvEnsureHubPanel(hub) {
   let p = document.getElementById(`tvhub-${hub.id}`)
@@ -2508,22 +2487,8 @@ function tvEnsureHubPanel(hub) {
         <div class="gauge-wrap"><img src="assets/gauge.png" alt="gauge"><canvas id="tv-gauge-${hub.id}" width="400" height="400"></canvas></div>
         <div class="tv-gv">---</div><div class="tv-gu">inHg</div>
       </div>
-      <div class="tv-tiles"></div>
     </div>`
   return p
-}
-
-function tvEnsureTile(sensor) {
-  let t = document.getElementById(`tvt-${sensor.id}`)
-  if (t) return t
-  t = document.createElement("div"); t.className = "tv-tile"; t.id = `tvt-${sensor.id}`
-  t.innerHTML = `
-    <div class="tv-tile-name"></div>
-    <div class="gauge-wrap"><img src="assets/gauge.png" alt="gauge"><canvas id="tv-sg-${sensor.id}" width="400" height="400"></canvas></div>
-    <div class="tv-tile-val">---</div>
-    <div class="tv-tile-meta"><span class="t-temp">---</span><span class="t-sig"></span><span class="t-seen">---</span></div>`
-  t.onclick = () => openSpotlight(sensor.id)
-  return t
 }
 
 function updateTvHub(hub, panel) {
@@ -2536,31 +2501,9 @@ function updateTvHub(hub, panel) {
   if (st.lowIds.size) { chip.textContent = `${st.lowIds.size} low`; chip.style.display = "inline" } else chip.style.display = "none"
   panel.querySelector(".tv-gv").textContent = st.avgP != null ? st.avgP.toFixed(2) : "---"
   drawNeedle(`tv-gauge-${hub.id}`, st.avgP ?? 0)
-
-  const tilesEl = panel.querySelector(".tv-tiles")
-  const sensors = hubSensorsCache[hub.id] || []
-  const wanted = new Set()
-  sensors.forEach((s, i) => {
-    const t = tvEnsureTile(s); wanted.add(t.id)
-    if (tilesEl.children[i] !== t) tilesEl.insertBefore(t, tilesEl.children[i] || null)
-    const l = latestReadingsCache[s.id] || null
-    const p1 = l?.pressure_1 ?? null, p2 = l?.pressure_2 ?? null
-    t.classList.toggle("low", st.lowIds.has(s.id))
-    t.querySelector(".tv-tile-name").textContent = s.sensor_name || s.sensor_hardware_id
-    const val = t.querySelector(".tv-tile-val")
-    val.classList.toggle("dual", p2 != null)
-    val.innerHTML = p2 != null
-      ? `<span class="l">P1</span>${tvFmt2(p1)}<span class="l">P2</span>${tvFmt2(p2)}`
-      : tvFmt2(p1)
-    t.querySelector(".t-temp").textContent = l?.temperature != null ? l.temperature.toFixed(1) + " \u00B0F" : "---"
-    t.querySelector(".t-sig").innerHTML = tvSigHTML(l?.signal_strength ?? null)
-    t.querySelector(".t-seen").textContent = fmt(l?.received_at)
-    drawNeedle(`tv-sg-${s.id}`, p1 ?? 0)
-  })
-  Array.from(tilesEl.children).forEach(t => { if (!wanted.has(t.id)) t.remove() })
 }
 
-// Pick a columns x rows arrangement whose panels come out closest to square.
+// Pick a columns x rows arrangement whose blocks come out closest to square.
 function tvPickGrid(n, W, H) {
   let best = { c: 1, r: n, score: -1 }
   for (let c = 1; c <= n; c++) {
@@ -2572,36 +2515,9 @@ function tvPickGrid(n, W, H) {
 }
 
 function layoutTvPanel(p) {
-  const body = p.querySelector(".tv-body"), gb = p.querySelector(".tv-gauge-box"), tb = p.querySelector(".tv-tiles")
+  const body = p.querySelector(".tv-body"), gb = p.querySelector(".tv-gauge-box")
   const bw = body.clientWidth, bh = body.clientHeight
-  if (bw <= 0 || bh <= 0) return
-  const n = tb.children.length
-  let gw, gh, tw = 0, th = 0
-  if (!n) {
-    tb.style.display = "none"; body.style.flexDirection = "row"; gw = bw; gh = bh
-  } else {
-    tb.style.display = "grid"
-    if (bw / bh > 1.25) { body.style.flexDirection = "row"; gh = bh; gw = Math.min(bh, bw * 0.4); tw = bw - gw - TV_GAP; th = bh }
-    else { body.style.flexDirection = "column"; gw = bw; gh = Math.min(bw, bh * 0.4); tw = bw; th = bh - gh - TV_GAP }
-  }
-  gb.style.width = gw + "px"; gb.style.height = gh + "px"; gb.style.setProperty("--s", Math.min(gw, gh))
-  if (!n) return
-
-  let best = null
-  for (let c = 1; c <= n; c++) {
-    const r = Math.ceil(n / c)
-    const s = Math.min((tw - TV_GAP * (c - 1)) / c, ((th - TV_GAP * (r - 1)) / r) / TV_RATIO)
-    if (!best || s > best.s) best = { c, r, s }
-  }
-  let s = Math.floor(best.s), c = best.c, scroll = false
-  if (s < TV_MIN_TILE) { s = TV_MIN_TILE; scroll = true; c = Math.max(1, Math.floor((tw + TV_GAP) / (s + TV_GAP))) }
-  tb.style.width = tw + "px"; tb.style.height = th + "px"
-  tb.style.gap = TV_GAP + "px"
-  tb.style.gridTemplateColumns = `repeat(${c}, ${s}px)`
-  tb.style.gridAutoRows = Math.floor(s * TV_RATIO) + "px"
-  tb.style.alignContent = scroll ? "start" : "center"
-  tb.style.overflowY = scroll ? "auto" : "hidden"
-  Array.from(tb.children).forEach(t => t.style.setProperty("--s", s))
+  if (bw > 0 && bh > 0) gb.style.setProperty("--s", Math.min(bw, bh))
 }
 
 function layoutTv() {
@@ -2612,10 +2528,24 @@ function layoutTv() {
   const W = hubsEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
   const H = hubsEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
   if (W <= 0 || H <= 0) return
-  const { c, r } = tvPickGrid(n, W, H)
+  let { c, r } = tvPickGrid(n, W, H)
+  let pw = (W - TV_GAP * (c - 1)) / c, ph = (H - TV_GAP * (r - 1)) / r
+  if (pw >= TV_MIN_W && ph >= TV_MIN_H) {
+    // Everything fits on one screen: share the space, no scrolling.
+    hubsEl.style.overflowY = "hidden"
+    hubsEl.style.gridTemplateRows = `repeat(${r}, minmax(0, 1fr))`
+  } else {
+    // Too many hubs to fit: keep each block a fixed, readable size and let the
+    // TV view scroll. Heights are fixed px, so scrolling never rescales anything.
+    c = Math.max(1, Math.min(n, Math.floor((W + TV_GAP) / (TV_MIN_W + TV_GAP))))
+    r = Math.ceil(n / c)
+    pw = (W - TV_GAP * (c - 1)) / c
+    const rowH = Math.max(TV_MIN_H, Math.min(Math.round(H), Math.round(pw * 1.1)))
+    hubsEl.style.overflowY = "auto"
+    hubsEl.style.gridTemplateRows = `repeat(${r}, ${rowH}px)`
+  }
   hubsEl.style.gridTemplateColumns = `repeat(${c}, minmax(0, 1fr))`
-  hubsEl.style.gridTemplateRows = `repeat(${r}, minmax(0, 1fr))`
-  const rem = n % c   // a short last row: stretch its final panel across the gap
+  const rem = n % c   // a short last row: stretch its final block across the gap
   panels.forEach((p, i) => { p.style.gridColumn = (i === n - 1 && rem) ? `span ${c - rem + 1}` : "auto" })
   panels.forEach(layoutTvPanel)
 }
@@ -2627,10 +2557,6 @@ function tvTick() {
     const el = document.querySelector(`#tvhub-${hub.id} .st-seen`)
     if (el) el.textContent = fmt(hubLastSeenCache[hub.id])
   }
-  for (const s of allSensors) {
-    const el = document.querySelector(`#tvt-${s.id} .t-seen`)
-    if (el) el.textContent = fmt(latestReadingsCache[s.id]?.received_at)
-  }
 }
 
 function renderTvView() {
@@ -2639,7 +2565,7 @@ function renderTvView() {
   if (!allHubs.length) {
     hubsEl.querySelectorAll(".tv-hub").forEach(el => el.remove())
     if (!hubsEl.querySelector(".tv-empty")) hubsEl.insertAdjacentHTML("beforeend", `<div class="tv-empty">No hubs connected yet.</div>`)
-    hubsEl.style.gridTemplateColumns = "1fr"; hubsEl.style.gridTemplateRows = "1fr"
+    hubsEl.style.gridTemplateColumns = "1fr"; hubsEl.style.gridTemplateRows = "auto"; hubsEl.style.overflowY = "auto"
     return
   }
   hubsEl.querySelectorAll(".tv-empty").forEach(el => el.remove())
@@ -2663,15 +2589,27 @@ async function tvRequestWake() {
 }
 function tvReleaseWake() { try { if (tvWakeLock) { tvWakeLock.release(); tvWakeLock = null } } catch (e) {} }
 
+let _tvLastW = 0, _tvLastH = 0
 function toggleTvView(force) {
   const on = typeof force === "boolean" ? force : !tvActive
   if (on === tvActive) return
   tvActive = on
-  document.getElementById("tvView").classList.toggle("open", on)
-  document.body.classList.toggle("tv-lock", on)
+  const body = document.body
+  if (on) {
+    // Freeze the page behind the overlay at its current scroll position
+    tvScrollY = window.scrollY || 0
+    body.style.top = `-${tvScrollY}px`
+    body.classList.add("tv-lock")
+    document.getElementById("tvView").classList.add("open")
+    _tvLastW = window.innerWidth; _tvLastH = window.innerHeight
+    renderTvView(); tvTimer = setInterval(tvTick, 30000); tvRequestWake()
+  } else {
+    document.getElementById("tvView").classList.remove("open")
+    body.classList.remove("tv-lock"); body.style.top = ""
+    window.scrollTo(0, tvScrollY)
+    clearInterval(tvTimer); tvTimer = null; tvReleaseWake()
+  }
   try { localStorage.setItem(TV_MODE_KEY, on ? "tv" : "standard") } catch (e) {}
-  if (on) { renderTvView(); tvTimer = setInterval(tvTick, 30000); tvRequestWake() }
-  else { clearInterval(tvTimer); tvTimer = null; tvReleaseWake() }
 }
 
 // Remember the choice on this device (handy for a TV browser), or force it with ?view=tv
@@ -2681,10 +2619,19 @@ function restoreTvViewMode() {
   if (/[?&]view=tv/.test(location.search) || saved === "tv") toggleTvView(true)
 }
 
+// Only re-layout on a real size change (rotation / window resize). Small
+// height-only changes, like a phone's address bar sliding away, are ignored
+// so nothing rescales while the person is scrolling.
 let _tvResizeRaf = 0
-function _tvOnResize() { if (!tvActive) return; cancelAnimationFrame(_tvResizeRaf); _tvResizeRaf = requestAnimationFrame(layoutTv) }
+function _tvOnResize() {
+  if (!tvActive) return
+  const w = window.innerWidth, h = window.innerHeight
+  if (w === _tvLastW && Math.abs(h - _tvLastH) < 150) return
+  _tvLastW = w; _tvLastH = h
+  cancelAnimationFrame(_tvResizeRaf); _tvResizeRaf = requestAnimationFrame(layoutTv)
+}
 window.addEventListener("resize", _tvOnResize)
-window.addEventListener("orientationchange", () => setTimeout(_tvOnResize, 200))
+window.addEventListener("orientationchange", () => setTimeout(() => { _tvLastW = 0; _tvOnResize() }, 250))
 document.addEventListener("visibilitychange", () => { if (tvActive && document.visibilityState === "visible") tvRequestWake() })
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && tvActive && !document.querySelector(".modal-backdrop.open")) toggleTvView(false)
