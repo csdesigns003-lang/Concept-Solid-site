@@ -380,6 +380,20 @@ body.tv-lock > *:not(#tvView):not(.toast):not(script) { display: none !important
 
 const GAUGE_MIN_DEG = 48, GAUGE_MAX_DEG = -228, PRESSURE_MAX = 30
 
+// ── Zero cutoff ────────────────────────────────────────────────────────
+// Readings within 2 inHg of zero are sensor noise, so show them as 0.
+// abs() covers either sign. Display only: the database keeps raw values.
+const ZERO_CUTOFF_INHG = 2
+
+function applyZeroCutoff(reading) {
+  if (!reading) return reading
+  const out = { ...reading }
+  for (const key of ["pressure_1", "pressure_2"]) {
+    if (out[key] != null && Math.abs(out[key]) < ZERO_CUTOFF_INHG) out[key] = 0
+  }
+  return out
+}
+
 function fmt(d) {
   if (!d) return "---"
   const diffMs = Date.now() - new Date(d).getTime()
@@ -2052,7 +2066,7 @@ async function populateHub(hub, changedSensorIds) {
     let latest
     if (needsFetch) {
       const readings = await loadLatestReadings(sensor.id)
-      latest = readings[0] || null
+      latest = applyZeroCutoff(readings[0] || null)
       latestReadingsCache[sensor.id] = latest
     } else {
       latest = latestReadingsCache[sensor.id] || null
@@ -2149,7 +2163,7 @@ async function populateUnassigned() {
   sec.classList.remove("hidden")
   const wantedIds = new Set()
   for (const s of sensors) {
-    const r=await loadLatestReadings(s.id), l=r[0]||null
+    const r=await loadLatestReadings(s.id), l=applyZeroCutoff(r[0]||null)
     latestReadingsCache[s.id] = l
     const p1=l?.pressure_1??null,p2=l?.pressure_2??null,t=l?.temperature??null
     const rowId = `unassigned-row-${s.id}`; wantedIds.add(rowId)
